@@ -1,0 +1,401 @@
+// ============ Helpers ============
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+function clampInt(n, min, max) {
+  const x = Number(n);
+  if (!Number.isFinite(x)) return null;
+  return Math.min(max, Math.max(min, Math.round(x)));
+}
+
+function setInvalid(el, isInvalid) {
+  el.classList.toggle("invalid", Boolean(isInvalid));
+}
+
+// ============ Dropdown menu ============
+const menuBtn = $("#menuBtn");
+const menuDropdown = $("#menuDropdown");
+
+function closeMenu() {
+  menuDropdown.classList.remove("open");
+  menuBtn.setAttribute("aria-expanded", "false");
+}
+function toggleMenu() {
+  menuDropdown.classList.toggle("open");
+  menuBtn.setAttribute("aria-expanded", menuDropdown.classList.contains("open") ? "true" : "false");
+}
+
+menuBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleMenu();
+});
+
+document.addEventListener("click", () => closeMenu());
+menuDropdown.addEventListener("click", (e) => e.stopPropagation());
+
+// Close menu on Escape
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMenu();
+});
+
+// ============ Show/Hide instruction ============
+const toggleHelpBtn = $("#toggleHelpBtn");
+const helpBlock = $("#helpBlock");
+
+toggleHelpBtn.addEventListener("click", () => {
+  helpBlock.hidden = !helpBlock.hidden;
+});
+
+// Scroll to tools
+$("#scrollToToolsBtn").addEventListener("click", () => {
+  $("#tools").scrollIntoView({ behavior: "smooth" });
+});
+
+// ============ Card active style (DOM + styles) ============
+$$("[data-card]").forEach((card) => {
+  card.addEventListener("click", () => {
+    $$("[data-card]").forEach((c) => c.classList.remove("active"));
+    card.classList.add("active");
+  });
+});
+
+// ============ Modal (dim background + smooth) ============
+const modal = $("#modal");
+const openModalBtn = $("#openModalBtn");
+const closeModalBtn = $("#closeModalBtn");
+const modalOverlay = $("#modalOverlay");
+const modalOkBtn = $("#modalOkBtn");
+const modalInfoBtn = $("#modalInfoBtn");
+
+function openModal() {
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+}
+function closeModal() {
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+openModalBtn.addEventListener("click", () => {
+  closeMenu();
+  openModal();
+});
+closeModalBtn.addEventListener("click", closeModal);
+modalOverlay.addEventListener("click", closeModal);
+modalOkBtn.addEventListener("click", closeModal);
+
+modalInfoBtn.addEventListener("click", () => {
+  alert("Це приклад діалогового вікна (alert).");
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && modal.classList.contains("open")) closeModal();
+});
+
+// ============ Exit intent popup ============
+const exitToast = $("#exitToast");
+const exitOpenModalBtn = $("#exitOpenModalBtn");
+const exitCloseBtn = $("#exitCloseBtn");
+
+let exitShown = false;
+
+function showExitToast() {
+  if (exitShown) return;
+  exitShown = true;
+  exitToast.hidden = false;
+}
+
+exitOpenModalBtn.addEventListener("click", () => {
+  exitToast.hidden = true;
+  openModal();
+});
+
+exitCloseBtn.addEventListener("click", () => {
+  exitToast.hidden = true;
+});
+
+// Detect cursor leaving top of window (simple exit intent)
+document.addEventListener("mouseleave", (e) => {
+  // when cursor goes above viewport
+  if (e.clientY <= 0) showExitToast();
+});
+
+// ============ Reveal on scroll (animations) ============
+const revealEls = $$(".reveal");
+const io = new IntersectionObserver(
+  (entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) en.target.classList.add("visible");
+    });
+  },
+  { threshold: 0.12 }
+);
+revealEls.forEach((el) => io.observe(el));
+
+// ============ TIMER ============
+const timerDate = $("#timerDate");
+const startTimerBtn = $("#startTimerBtn");
+const stopTimerBtn = $("#stopTimerBtn");
+const resetTimerBtn = $("#resetTimerBtn");
+const timerOutput = $("#timerOutput");
+const timerMeta = $("#timerMeta");
+const timerProgress = $("#timerProgress");
+
+let timerInterval = null;
+let targetTime = null;
+let startTime = null;
+
+function formatRemaining(ms) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  return `${days}д ${String(hours).padStart(2, "0")}г ${String(mins).padStart(2, "0")}хв ${String(secs).padStart(2, "0")}с`;
+}
+
+function stopTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function updateTimer() {
+  if (!targetTime) return;
+
+  const now = Date.now();
+  const remaining = targetTime - now;
+
+  if (remaining <= 0) {
+    timerOutput.textContent = "00д 00г 00хв 00с";
+    timerMeta.textContent = "Час вийшов ✅";
+    timerProgress.style.width = "100%";
+    stopTimer();
+    return;
+  }
+
+  timerOutput.textContent = formatRemaining(remaining);
+
+  // progress by elapsed ratio
+  if (startTime && targetTime > startTime) {
+    const total = targetTime - startTime;
+    const elapsed = now - startTime;
+    const pct = Math.min(100, Math.max(0, (elapsed / total) * 100));
+    timerProgress.style.width = `${pct.toFixed(1)}%`;
+    timerMeta.textContent = `Прогрес: ${pct.toFixed(1)}%`;
+  } else {
+    timerProgress.style.width = "0%";
+    timerMeta.textContent = "Вкажіть майбутню дату";
+  }
+}
+
+startTimerBtn.addEventListener("click", () => {
+  const v = timerDate.value;
+  if (!v) {
+    alert("Будь ласка, оберіть дату та час.");
+    return;
+  }
+
+  const t = new Date(v).getTime();
+  if (!Number.isFinite(t)) {
+    alert("Некоректна дата.");
+    return;
+  }
+
+  const now = Date.now();
+  if (t <= now) {
+    alert("Оберіть майбутню дату (пізніше за поточний час).");
+    return;
+  }
+
+  targetTime = t;
+  startTime = now;
+
+  stopTimer();
+  updateTimer();
+  timerInterval = setInterval(updateTimer, 1000);
+});
+
+stopTimerBtn.addEventListener("click", () => {
+  stopTimer();
+  timerMeta.textContent = "Зупинено ⏸";
+});
+
+resetTimerBtn.addEventListener("click", () => {
+  const ok = confirm("Очистити таймер та поле дати?");
+  if (!ok) return;
+
+  stopTimer();
+  targetTime = null;
+  startTime = null;
+  timerDate.value = "";
+  timerOutput.textContent = "—";
+  timerMeta.textContent = "Вкажіть майбутню дату";
+  timerProgress.style.width = "0%";
+});
+
+// ============ RECTANGLE CALC ============
+const lenEl = $("#len");
+const widEl = $("#wid");
+const calcRectBtn = $("#calcRectBtn");
+const clearRectBtn = $("#clearRectBtn");
+
+const perOut = $("#perOut");
+const areaOut = $("#areaOut");
+const diagOut = $("#diagOut");
+const rectMsg = $("#rectMsg");
+
+function rectCalc() {
+  const L = Number(lenEl.value);
+  const W = Number(widEl.value);
+
+  let invalid = false;
+  if (!Number.isFinite(L) || L <= 0) invalid = true;
+  if (!Number.isFinite(W) || W <= 0) invalid = true;
+
+  setInvalid(lenEl, !(Number.isFinite(L) && L > 0));
+  setInvalid(widEl, !(Number.isFinite(W) && W > 0));
+
+  if (invalid) {
+    perOut.textContent = "—";
+    areaOut.textContent = "—";
+    diagOut.textContent = "—";
+    rectMsg.textContent = "Помилка: довжина і ширина мають бути числами > 0.";
+    return;
+  }
+
+  const P = 2 * (L + W);
+  const A = L * W;
+  const D = Math.sqrt(L * L + W * W);
+
+  perOut.textContent = P.toFixed(4);
+  areaOut.textContent = A.toFixed(4);
+  diagOut.textContent = D.toFixed(4);
+  rectMsg.textContent = "Готово ✅";
+}
+
+calcRectBtn.addEventListener("click", rectCalc);
+
+// Auto-calc on input change (демонстрація “зміна числа у текстовому полі”)
+[lenEl, widEl].forEach((el) => el.addEventListener("input", () => {
+  // якщо обидва заповнені — перераховуємо
+  if (lenEl.value && widEl.value) rectCalc();
+}));
+
+clearRectBtn.addEventListener("click", () => {
+  const ok = confirm("Очистити поля калькулятора прямокутника?");
+  if (!ok) return;
+
+  lenEl.value = "";
+  widEl.value = "";
+  setInvalid(lenEl, false);
+  setInvalid(widEl, false);
+  perOut.textContent = "—";
+  areaOut.textContent = "—";
+  diagOut.textContent = "—";
+  rectMsg.textContent = "Введіть довжину та ширину більше 0.";
+});
+
+// ============ RGB -> HEX ============
+const rEl = $("#r");
+const gEl = $("#g");
+const bEl = $("#b");
+const rgbToHexBtn = $("#rgbToHexBtn");
+const rgbClearBtn = $("#rgbClearBtn");
+const hexOut = $("#hexOut");
+const rgbMsg = $("#rgbMsg");
+const colorPreview = $("#colorPreview");
+
+function toHex2(n) {
+  const s = n.toString(16).toUpperCase();
+  return s.length === 1 ? "0" + s : s;
+}
+
+function rgbToHex() {
+  const r = clampInt(rEl.value, 0, 255);
+  const g = clampInt(gEl.value, 0, 255);
+  const b = clampInt(bEl.value, 0, 255);
+
+  setInvalid(rEl, r === null);
+  setInvalid(gEl, g === null);
+  setInvalid(bEl, b === null);
+
+  if (r === null || g === null || b === null) {
+    rgbMsg.textContent = "Помилка: значення мають бути числами 0…255.";
+    hexOut.textContent = "—";
+    return;
+  }
+
+  // set clamped values back (приклад керування вмістом полів)
+  rEl.value = r;
+  gEl.value = g;
+  bEl.value = b;
+
+  const hex = `#${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+  hexOut.textContent = hex;
+  rgbMsg.textContent = "Готово ✅";
+  colorPreview.style.background = hex;
+
+  // small animation bump
+  colorPreview.classList.add("bump");
+  setTimeout(() => colorPreview.classList.remove("bump"), 200);
+}
+
+rgbToHexBtn.addEventListener("click", rgbToHex);
+[rEl, gEl, bEl].forEach((el) => el.addEventListener("input", () => {
+  // live update if all filled
+  if (rEl.value !== "" && gEl.value !== "" && bEl.value !== "") rgbToHex();
+}));
+
+rgbClearBtn.addEventListener("click", () => {
+  const ok = confirm("Очистити конвертер RGB?");
+  if (!ok) return;
+
+  rEl.value = "";
+  gEl.value = "";
+  bEl.value = "";
+  setInvalid(rEl, false);
+  setInvalid(gEl, false);
+  setInvalid(bEl, false);
+  hexOut.textContent = "—";
+  rgbMsg.textContent = "Введіть значення в межах 0…255.";
+  colorPreview.style.background = "#1e90ff";
+});
+
+// ============ QUIZ ============
+const quizForm = $("#quizForm");
+const quizResult = $("#quizResult");
+const quizResetBtn = $("#quizResetBtn");
+
+quizForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  const data = new FormData(quizForm);
+  const q1 = Number(data.get("q1"));
+  const q2 = Number(data.get("q2"));
+  const q3 = Number(data.get("q3"));
+
+  if (![q1, q2, q3].every(Number.isFinite)) {
+    quizResult.textContent = "Будь ласка, дайте відповіді на всі питання.";
+    return;
+  }
+
+  const sum = q1 + q2 + q3;
+
+  let text = "";
+  if (sum <= 4) text = "Рівень: початковий. Рекомендація: повторити базові події, DOM та форми.";
+  else if (sum <= 7) text = "Рівень: середній. Рекомендація: практикувати анімації та роботу з даними форм.";
+  else text = "Рівень: впевнений. Рекомендація: переходити до складніших SPA-проєктів.";
+
+  quizResult.textContent = `Ваш результат: ${sum}/9 — ${text}`;
+});
+
+quizResetBtn.addEventListener("click", () => {
+  const ok = confirm("Скинути відповіді опитування?");
+  if (!ok) return;
+
+  quizForm.reset();
+  quizResult.textContent = "—";
+});
+
+// Initial preview for converter
+rgbToHex();
